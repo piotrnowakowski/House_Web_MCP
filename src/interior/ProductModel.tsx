@@ -6,6 +6,8 @@ import type { Mesh } from 'three'
 import { ikeaProduct } from '../domain/ikeaCatalog'
 import type { InteriorItem } from '../domain/types'
 import { FurnitureModel } from './FurnitureModel'
+import type { BuildingModel } from '../domain/types'
+import { CeilingFittedWardrobe } from './CeilingFittedWardrobe'
 
 class ModelBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -58,10 +60,11 @@ function FootprintFallback({ item, failed, onRetry }: { item: InteriorItem; fail
 }
 
 /** Cached GLBs share geometry/textures; failures stay selectable with true physical bounds. */
-export function ProductModel({ item, mobile = false }: { item: InteriorItem; mobile?: boolean }) {
+export function ProductModel({ item, mobile = false, building }: { item: InteriorItem; mobile?: boolean; building?: BuildingModel }) {
   const quality = useRenderQuality()
   const [attempt, setAttempt] = useState(0)
   const product = ikeaProduct(item.productId)
+  if (item.ceilingFit && building) return <CeilingFittedWardrobe item={item} building={building} />
   if (!product || quality === 'fast') return <FurnitureModel item={item} />
   const url = staticAssetUrl(mobile ? product.mobileModel : product.model)
   return (

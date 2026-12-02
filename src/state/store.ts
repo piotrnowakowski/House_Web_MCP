@@ -15,7 +15,7 @@ import type { SunlightAnalysis } from '../domain/sunlight'
 import { createTerrainProject, isZielonkiProject, type TerrainInput } from '../domain/terrain'
 import { listWorkspaces, loadWorkspace, loadEditHistory, normalizeWorkspaceName, renameWorkspace, saveWorkspace, type WorkspaceSummary, type LocalEditHistory } from '../services/persistence'
 import { stableJson } from '../domain/workspaceSync'
-import { ARCHITEKT_711_REF, ARCHITEKT_711_FLUSH_REF, synchronizePublishedArchitekt711, synchronizePublishedArchitekt711Flush } from '../services/publishedArchitekt711'
+import { ARCHITEKT_711_REF, ARCHITEKT_711_FLUSH_REF, ARCHITEKT_711_ENTRY_REF, synchronizePublishedArchitekt711, synchronizePublishedArchitekt711Flush, synchronizePublishedArchitekt711Entry } from '../services/publishedArchitekt711'
 import type { DraftChangeSetModel, HeightMeasureKind, PersistedWorkspace, ProjectCommand, ProjectV2, ProposalRecord, StructureReport, TransformMode, VariantModel, ViewerMode } from '../domain/types'
 
 interface StudioState {
@@ -231,7 +231,8 @@ export const useStudioStore = create<StudioState>((rawSet, get) => {
     try {
       const parentConflicts = await synchronizePublishedArchitekt711()
       const flushConflicts = await synchronizePublishedArchitekt711Flush()
-      set({ projectSyncConflicts: [...parentConflicts, ...flushConflicts], savedWorkspaces: await listWorkspaces({ includeArchived: false }) })
+      const entryConflicts = await synchronizePublishedArchitekt711Entry()
+      set({ projectSyncConflicts: [...parentConflicts, ...flushConflicts, ...entryConflicts], savedWorkspaces: await listWorkspaces({ includeArchived: false }) })
     }
     catch (error) { set({ savedWorkspaces: [], toast: `Saved projects could not be read: ${error instanceof Error ? error.message : 'storage unavailable'}.` }) }
     finally { set({ loadingWorkspaces: false }) }
@@ -306,6 +307,7 @@ export const useStudioStore = create<StudioState>((rawSet, get) => {
     try {
       if (ref === ARCHITEKT_711_REF) set({ projectSyncConflicts: await synchronizePublishedArchitekt711() })
       if (ref === ARCHITEKT_711_FLUSH_REF) set({ projectSyncConflicts: await synchronizePublishedArchitekt711Flush() })
+      if (ref === ARCHITEKT_711_ENTRY_REF) set({ projectSyncConflicts: await synchronizePublishedArchitekt711Entry() })
       const saved = await loadWorkspace(ref)
       if (!saved) { set({ toast: `Saved project not found: ${ref}.` }); return }
       const project = isZielonkiProject(saved.project) ? ensureStarterOrchard(ensureStarterGarden(applyModernBarnPreset(saved.project))) : saved.project

@@ -361,9 +361,9 @@ export function InteriorScene(props: Props) {
       const value=(segment.ridgeDirection === 'z' ? (side==='min'?bounds.minZ:bounds.maxZ) : (side==='min'?bounds.minX:bounds.maxX)) + (side==='min'?1:-1)*gableWallInset(segment, side)
       return [<GlazedGable key={segment.ref+side} building={building} segment={segment} side={side} value={value} finish={{material:'light-render',colorHex:'#E5DDCE'}} selected={false}/>]
     }))}</group>}
-    {items.map((item) => <group key={item.ref} position={[item.position.x, 0.025 + (item.elevationM ?? 0), item.position.z]} rotation={[0, item.rotationDegrees * Math.PI / 180, 0]} userData={{ measurementFootprint: interiorCorners(item), dragTarget: { kind: 'item', ref: item.ref } }}
+    {items.map((item) => <group key={item.ref} position={[item.position.x, (item.ceilingFit ? 0 : 0.025) + (item.elevationM ?? 0), item.position.z]} rotation={[0, item.rotationDegrees * Math.PI / 180, 0]} userData={{ measurementFootprint: interiorCorners(item), dragTarget: { kind: 'item', ref: item.ref } }}
       onPointerDown={event => { if (mode !== 'select' || placing) { event.stopPropagation(); onPick({ x: event.point.x, z: event.point.z }) } }}>
-      <ProductModel item={item} mobile={props.mobile} />
+      <ProductModel item={item} building={building} mobile={props.mobile} />
     </group>)}
     {items.filter((item) => item.ref === selected || props.selectedRefs?.includes(item.ref)).map((item) => <Line key={`selection-${item.ref}`} points={(() => { const corners = interiorCorners(item); return [...corners, corners[0]].map((p) => [p.x, (item.elevationM ?? 0) + 0.07, p.z] as [number, number, number]) })()} color={placementWarnings(item, building, storey).length ? '#c47b12' : item.locked ? '#ad8551' : '#287466'} lineWidth={3} />)}
     {props.wallPreview && <group>

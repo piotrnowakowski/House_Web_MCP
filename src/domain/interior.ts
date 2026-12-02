@@ -1,3 +1,4 @@
+import { fittedWardrobeSurface } from './fittedWardrobe'
 import { z } from 'zod'
 import { pointInPolygon, pointOnSegment, spaceFootprint, wallLength } from './geometry'
 import type { BuildingModel, InteriorCatalogId, InteriorCommand, InteriorItem, Polygon2, StoreyModel, Vec2 } from './types'
@@ -6,6 +7,7 @@ import { InteriorFinishSchema } from './interiorFinishes'
 import { groupWalls, moveWallGroup, mergeRooms, moveConnectedWall, splitRoom } from './interiorLayout'
 import { resizeInteriorRoom } from './interiorResize'
 import { atticClearanceAt } from './attic'
+import { roomCeilingHeightAt } from './roomCeiling'
 
 export const interiorCatalog: { id: InteriorCatalogId; name: string; category: string; size: [number, number, number]; color: string }[] = [
   { id: 'oak-platform-bed', name: 'Oak platform bed', category: 'Bedroom', size: [2, 2.2, 1], color: '#B88663' },
@@ -57,11 +59,14 @@ export const InteriorItemSchema = z.object({
   seatingWidthM: z.number().min(.1).max(20).optional(),
   seatingOffsetM: z.number().finite().optional(),
   sofaModuleDepthM: z.number().min(.8).max(1.2).optional(),
+  ceilingFit: z.object({ spaceRef: z.string().min(1), gapM: z.number().min(.002).max(.05), doorHeightM: z.number().min(1.8).max(3) }).optional(),
 }).refine(item => item.cabinetFrontHeightM === undefined || (item.cabinetry === 'under-stair' && item.cabinetFrontHeightM >= item.heightM), { message: 'A concealing front must reach above the under-stair carcass.', path: ['cabinetFrontHeightM'] }).refine(item => item.cabinetry !== 'under-stair' || (item.cabinetBackHeightM !== undefined && item.cabinetBackHeightM <= item.heightM), { message: 'Under-stair cabinetry needs a back height no higher than its front.', path: ['cabinetBackHeightM'] })
   .refine(item => item.seatingOverhangM === undefined || (item.cabinetry === 'island' && item.depthM - item.seatingOverhangM >= .6), { message: 'Seating overhang requires an island with at least 60 cm of cabinet depth.', path: ['seatingOverhangM'] })
   .refine(item => item.seatingWidthM === undefined || (item.cabinetry === 'island' && (item.seatingOverhangM ?? 0) > 0 && item.seatingWidthM + 2 * Math.abs(item.seatingOffsetM ?? 0) <= item.widthM + 1e-8), { message: 'The seating recess must fit within an island with an overhang.', path: ['seatingWidthM'] })
   .refine(item => item.seatingOffsetM === undefined || item.seatingWidthM !== undefined, { message: 'A seating offset requires a recess width.', path: ['seatingOffsetM'] })
   .refine(item => item.sofaModuleDepthM === undefined || (item.catalogId === 'corner-sofa' && !item.cabinetry && item.widthM >= item.sofaModuleDepthM + 1.4 && item.depthM >= item.sofaModuleDepthM + .8 && item.heightM >= .6), { message: 'Sofa modules require a corner sofa with room for both seating runs.', path: ['sofaModuleDepthM'] })
+
+  .refine(item => !item.ceilingFit || (item.catalogId === 'wardrobe' && !item.cabinetry && !item.productId && item.ceilingFit.doorHeightM < item.heightM), { message: 'Ceiling fitting requires a wardrobe with space above the main doors.', path: ['ceilingFit'] })
 
 /** Catalogue dimensions remain the reference even when a placed object is enlarged. */
 export function interiorOriginalSize(item: Pick<InteriorItem, 'productId' | 'catalogId'>): [number, number, number] {
@@ -100,8 +105,16 @@ export const itemFitsFloor = (item: InteriorItem, footprint: Polygon2, holes: Po
 }
 
 export function availableInteriorHeight(item: InteriorItem, building: BuildingModel, storey: StoreyModel) {
+  if (item.ceilingFit) {
+    const surface = fittedWardrobeSurface(building, storey, item)
+    return surface && surface.minHeight > item.ceilingFit.doorHeightM + .02 ? surface.maxHeight + (item.elevationM ?? 0) : 0
+  }
   let height = storey.clearHeightM
   const corners = interiorCorners(item)
+  for (const room of building.spaces.filter(r => r.ceilingProfile && storey.spaceRefs.includes(r.ref))) {
+    const polygon = spaceFootprint(building, room)
+    for (const point of corners.filter(p => inside(p, polygon))) height = Math.min(height, roomCeilingHeightAt(building, storey, room, point))
+  }
   if (storey.kneeWallHeightM !== undefined) height = Math.min(height, ...corners.map((point) => atticClearanceAt(building, storey, point)))
   for (const ceiling of building.ceilingFinishes) {
     const room = building.spaces.find((room) => room.ref === ceiling.spaceRef && storey.spaceRefs.includes(room.ref))

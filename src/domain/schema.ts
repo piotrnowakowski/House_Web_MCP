@@ -80,6 +80,8 @@ const WallSchema = z.object({
 }).refine((wall) => Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z) > 0.1, { message: 'Wall must have length.' })
 const SpaceSchema = z.object({
   floorFinish: InteriorFinishSchema.optional(), ceilingFinish: InteriorFinishSchema.optional(), voidCeilingFinish: InteriorFinishSchema.optional(),
+  voidCeilingProfile: z.object({ roofSegmentRef: z.string().min(1), verticalDropM: z.number().min(0).max(2) }).optional(),
+  ceilingProfile: z.object({ roofSegmentRef: z.string().min(1), verticalDropM: z.number().min(.015).max(2) }).optional(),
   ref: z.string().min(1), name: z.string().min(1), usage: z.string().min(1),
   boundary: z.array(z.object({ wallRef: z.string().min(1), direction: z.union([z.literal(1), z.literal(-1)]) })).min(3),
   baseSlabRef: z.string().min(1), topBoundaryRef: z.string().min(1), locked: z.boolean(),

@@ -14,6 +14,7 @@ import { sunMismatchIssues } from './sunlight'
 import { buildingCrossesAgriculturalZone } from './zoning'
 import { uStairHeadroom, uStairLayout } from './stairs'
 import { roomDimensions } from './roomDimensions'
+import { roomCeilingProfile } from './roomCeiling'
 import type { BuildingModel, LandscapeZone, OpeningModel, Polygon2, ProjectCommand, ProjectIssue, ProjectMetrics, ProjectV2, RoofJunctionModel, RoofSegmentDefinition, RoofSegmentModel, SpaceBoundaryUse, StoreyModel, Vec2, WallModel } from './types'
 
 export { polygonArea } from './geometry'
@@ -574,6 +575,17 @@ export const validateProject = (project: ProjectV2): ProjectIssue[] => {
       if (upper && storey.topBoundaryRef !== upper.baseSlabRef) issues.push({ severity: 'error', code: 'slab.shared-boundary', message: `${storey.name} ceiling must be the upper storey floor slab.`, subjectRef: storey.ref })
     })
     building.spaces.forEach((space) => {
+      if (space.ceilingProfile) {
+        const storey = building.storeys.find(s => s.spaceRefs.includes(space.ref))
+        try {
+          if (!storey || !roomCeilingProfile(building, storey, space)) issues.push({ severity: 'error', code: 'space.ceiling-roof', message: `${space.name} ceiling must fit beneath its selected gable roof.`, subjectRef: space.ref })
+        } catch { issues.push({ severity: 'error', code: 'space.ceiling-roof', message: `${space.name} ceiling boundary is invalid.`, subjectRef: space.ref }) }
+      }
+      if (space.voidCeilingProfile) {
+        const roof = building.roof.segments.find(segment => segment.ref === space.voidCeilingProfile!.roofSegmentRef)
+        const upper = building.storeys.find(storey => storey.baseSlabRef === space.topBoundaryRef)
+        if (!roof || roof.type !== 'gable' || !upper || roof.storeyRef !== upper.ref) issues.push({ severity: 'error', code: 'space.void-ceiling-roof', message: `${space.name} ceiling profile must reference a gable roof above its opening.`, subjectRef: space.ref })
+      }
       try { const footprint = spaceFootprint(building, space); if (polygonArea(footprint) < 1 || polygonSelfIntersects(footprint)) issues.push({ severity: 'error', code: 'space.polygon', message: `${space.name} has an invalid polygon.`, subjectRef: space.ref }) }
       catch (error) { issues.push({ severity: 'error', code: 'space.wall', message: error instanceof Error ? error.message : 'Space boundary is invalid.', subjectRef: space.ref }) }
     })
